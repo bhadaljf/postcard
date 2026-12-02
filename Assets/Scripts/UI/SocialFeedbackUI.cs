@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class SocialFeedbackUI : MonoBehaviour
@@ -19,6 +20,7 @@ public class SocialFeedbackUI : MonoBehaviour
     [SerializeField] private TMP_Text privateNoteText;
 
     private GameStateManager gameState;
+    private bool nextLevelButtonReady;
 
     private void Start()
     {
@@ -105,5 +107,51 @@ public class SocialFeedbackUI : MonoBehaviour
 
         postcardEditorPanel.SetActive(false);
         socialFeedbackPanel.SetActive(true);
+        EnsureNextLevelButton();
+    }
+
+    private void EnsureNextLevelButton()
+    {
+        if (nextLevelButtonReady || socialFeedbackPanel == null)
+        {
+            return;
+        }
+
+        nextLevelButtonReady = true;
+        GameObject go = new GameObject("NextLevelButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(socialFeedbackPanel.transform, false);
+
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0f);
+        rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.anchoredPosition = new Vector2(0f, 36f);
+        rect.sizeDelta = new Vector2(220f, 68f);
+
+        Image image = go.GetComponent<Image>();
+        image.color = new Color(0.96f, 0.93f, 0.84f, 1f);
+
+        Button button = go.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(() => SceneManager.LoadScene("L02_Main"));
+
+        GameObject labelGo = new GameObject("Label", typeof(RectTransform));
+        labelGo.transform.SetParent(go.transform, false);
+        TextMeshProUGUI label = labelGo.AddComponent<TextMeshProUGUI>();
+        label.text = "ÏÂÒ»¹Ø";
+        label.fontSize = 30;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = new Color(0.2f, 0.16f, 0.12f, 1f);
+        label.raycastTarget = false;
+        if (publishedCopyText != null)
+        {
+            label.font = publishedCopyText.font;
+        }
+
+        RectTransform labelRect = label.rectTransform;
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = Vector2.zero;
+        labelRect.offsetMax = Vector2.zero;
     }
 }
