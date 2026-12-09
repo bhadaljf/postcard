@@ -26,6 +26,8 @@ public class WaterRepairPuzzle : MonoBehaviour
     private GameObject targetMark;
     private RepairPart[] parts;
     private RepairPart dragging;
+    private RepairPart selectedPart;
+    private Vector2 dragStart;
     private Vector3 dragOffset;
 
     public bool IsOpen => open;
@@ -81,7 +83,7 @@ public class WaterRepairPuzzle : MonoBehaviour
         }
 
         Open();
-        return "把发亮的零件拖到水桶侧面的圆圈上。软管在水桶下面。右键可以退出。";
+        return "把亮起的零件拖到圆圈，或点选零件后再点圆圈安装。软管在水桶下面。右键退出。";
     }
 
     private void Open()
@@ -102,6 +104,7 @@ public class WaterRepairPuzzle : MonoBehaviour
         open = false;
         finishing = false;
         dragging = null;
+        selectedPart = null;
         if (viewRoot != null)
         {
             viewRoot.SetActive(false);
@@ -129,14 +132,7 @@ public class WaterRepairPuzzle : MonoBehaviour
 
         if (Input.GetMouseButtonDown(0))
         {
-            RepairPart part = FindPart(mouse);
-            if (part != null && part.Order == step)
-            {
-                dragging = part;
-                dragOffset = part.Root.position - (Vector3)mouse;
-                part.Renderer.sortingOrder = 120;
-            }
-
+            Press(mouse);
             return;
         }
 
@@ -151,7 +147,38 @@ public class WaterRepairPuzzle : MonoBehaviour
             return;
         }
 
-        Release(dragging, mouse);
+        FinishPointer(mouse);
+    }
+
+    private void Press(Vector2 mouse)
+    {
+        if (selectedPart != null && Vector2.Distance(mouse, socket) <= AcceptDistance)
+        {
+            RepairPart ready = selectedPart;
+            selectedPart = null;
+            Release(ready, mouse);
+            return;
+        }
+        if (selectedPart != null) { selectedPart.Renderer.color = Color.white; selectedPart = null; }
+        RepairPart part = FindPart(mouse);
+        if (part == null || part.Order != step) return;
+        dragging = part;
+        dragStart = mouse;
+        dragOffset = part.Root.position - (Vector3)mouse;
+        part.Renderer.sortingOrder = 120;
+    }
+
+    private void FinishPointer(Vector2 mouse)
+    {
+        if (dragging == null) return;
+        if (Vector2.Distance(mouse, dragStart) <= .12f)
+        {
+            selectedPart = dragging;
+            dragging.Root.localPosition = dragging.Home;
+            dragging.Renderer.color = new Color(1f, .82f, .4f);
+            InteractionManager.Instance?.Report("已选中" + new[] { "密封圈", "软管", "卡箍" }[step] + "，点击水桶侧面的圆圈安装。");
+        }
+        else Release(dragging, mouse);
         dragging = null;
     }
 
@@ -169,6 +196,12 @@ public class WaterRepairPuzzle : MonoBehaviour
             if (step >= 3)
             {
                 Complete();
+            }
+            else
+            {
+                InteractionManager.Instance?.Report(step == 1
+                    ? "密封圈已安装，接下来安装软管。"
+                    : "软管已连接，接下来安装卡箍。");
             }
 
             return;

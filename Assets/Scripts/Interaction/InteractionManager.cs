@@ -7,14 +7,8 @@ public class InteractionManager : MonoBehaviour
 
     public event Action<string> OnInteractionFeedback;
 
-    [SerializeField] private Color hoverColor = new Color(1f, 0.72f, 0.25f, 1f);
-    [SerializeField] private float hoverScale = 1.08f;
-
     private Camera mainCamera;
-    private UnityEngine.Object hoveredTarget;
-    private SpriteRenderer hoveredVisual;
-    private Color hoveredOriginalColor;
-    private Vector3 hoveredOriginalScale;
+    private HotspotHighlight highlight;
 
     private void Awake()
     {
@@ -26,6 +20,7 @@ public class InteractionManager : MonoBehaviour
 
         Instance = this;
         mainCamera = Camera.main;
+        highlight = gameObject.AddComponent<HotspotHighlight>();
     }
 
     private void Start()
@@ -61,6 +56,14 @@ public class InteractionManager : MonoBehaviour
             return;
         }
 
+        if (L01ReviewUI.BlocksWorld ||
+            (UnityEngine.EventSystems.EventSystem.current != null &&
+             UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))
+        {
+            ClearHover();
+            return;
+        }
+
         Vector2 worldPoint = ScreenToWorld(Input.mousePosition);
         Collider2D hit = ChooseHit(Physics2D.OverlapPointAll(worldPoint));
         InteractionObject interaction = hit != null ? hit.GetComponentInParent<InteractionObject>() : null;
@@ -73,9 +76,7 @@ public class InteractionManager : MonoBehaviour
         }
 
         SpriteRenderer hoverVisual = hotspot != null ? doorRenderer : FindVisual(interaction);
-        UnityEngine.Object hoverTarget = hotspot != null ? hotspot : interaction;
-        bool scaleHover = interaction == null || interaction.AllowHoverScale;
-        UpdateHover(hoverTarget, hoverVisual, scaleHover);
+        highlight.Show(hit, hoverVisual);
 
         if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1))
         {
@@ -111,58 +112,17 @@ public class InteractionManager : MonoBehaviour
         }
         else if (Input.GetMouseButtonDown(1))
         {
-            Report(interaction.Capture());
+            if (!L01ReviewUI.RequestCapture(interaction)) Report(interaction.Capture());
         }
     }
 
     public void Report(string message)
     {
         Debug.Log(message);
-        OnInteractionFeedback?.Invoke(message);
+        OnInteractionFeedback?.Invoke(L01ReviewUI.PlayerMessage(message));
     }
 
-    private void UpdateHover(UnityEngine.Object current, SpriteRenderer visual, bool scaleHover)
-    {
-        if (hoveredTarget == current)
-        {
-            return;
-        }
-
-        ClearHover();
-
-        if (current == null)
-        {
-            return;
-        }
-
-        hoveredTarget = current;
-        if (visual == null)
-        {
-            return;
-        }
-
-        hoveredVisual = visual;
-        hoveredOriginalColor = visual.color;
-        hoveredOriginalScale = visual.transform.localScale;
-        visual.color = hoverColor;
-        if (scaleHover)
-        {
-            float scale = hoverScale > 0f ? hoverScale : 1.08f;
-            visual.transform.localScale = hoveredOriginalScale * scale;
-        }
-    }
-
-    private void ClearHover()
-    {
-        if (hoveredVisual != null)
-        {
-            hoveredVisual.color = hoveredOriginalColor;
-            hoveredVisual.transform.localScale = hoveredOriginalScale;
-        }
-
-        hoveredTarget = null;
-        hoveredVisual = null;
-    }
+    private void ClearHover() => highlight?.Clear();
 
     private static SpriteRenderer FindVisual(InteractionObject target)
     {
@@ -175,14 +135,14 @@ public class InteractionManager : MonoBehaviour
         if (visual != null)
         {
             SpriteRenderer renderer = visual.GetComponent<SpriteRenderer>();
-            if (renderer != null && renderer.enabled)
+            if (renderer != null && renderer.enabled && renderer.sprite != null)
             {
                 return renderer;
             }
         }
 
         SpriteRenderer childRenderer = target.GetComponentInChildren<SpriteRenderer>();
-        if (childRenderer != null && childRenderer.enabled)
+        if (childRenderer != null && childRenderer.enabled && childRenderer.sprite != null)
         {
             return childRenderer;
         }
