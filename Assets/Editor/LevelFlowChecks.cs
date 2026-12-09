@@ -46,6 +46,17 @@ public static class LevelFlowChecks
                     type.GetField("font", Private).SetValue(controller, font);
                     Call(controller, "Start");
                     LevelStage stage = level == 2 ? null : (LevelStage)Get(controller, "stage");
+                    if (level == 6)
+                    {
+                        var cards = new List<Collider2D>();
+                        foreach (var hotspot in stage.Rooms["S61"].GetComponentsInChildren<LevelHotspot>(true))
+                            if (hotspot.action == "card") cards.Add(hotspot.GetComponent<Collider2D>());
+                        Require(cards.Count == 6, "L06 has six card click areas");
+                        Physics2D.SyncTransforms();
+                        for (int i = 0; i < cards.Count; i++)
+                        for (int j = i + 1; j < cards.Count; j++)
+                            Require(!cards[i].bounds.Intersects(cards[j].bounds), "L06 adjacent card click areas do not overlap");
+                    }
                     GameObject editor = level == 2 ? (GameObject)Get(controller, "editorPanel") : (GameObject)Get(stage, "editorPanel");
                     var overlay = editor.GetComponentInParent<LevelOverlayUI>(true);
                     Require(overlay != null, prefix + " camera attached");

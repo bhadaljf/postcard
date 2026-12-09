@@ -109,7 +109,8 @@ public class L06LevelController : MonoBehaviour
         {
             int col = i % 3;
             float cardY = i < 3 ? -1.55f : -2.35f;
-            Vector2 cardSize = i < 3 ? new Vector2(1.8f, 1.15f) : new Vector2(1.8f, 1.2f);
+            // Keep adjacent cards independently clickable, including the lower row.
+            Vector2 cardSize = new Vector2(1.6f, 0.7f);
             stage.Hotspot("S61", "card", Cards[i], "", new Vector2(cardX[col], cardY), cardSize);
             float slotY = i < 3 ? 2.85f : 1.15f;
             stage.Hotspot("S61", "slot", (i + 1).ToString(), "cards", new Vector2(slotX[col], slotY), new Vector2(2.0f, 1.35f));
