@@ -19,3 +19,6 @@
 *.opendb
 *.VC.db
 .idea/
+
+# Local validation output
+.local/

@@ -35,12 +35,24 @@ public class LevelStage
     private GameObject editorPanel;
     private GameObject socialPanel;
     private GameObject menuPanel;
+    private TMP_Text menuStatus;
+    private TMP_Text menuSubtitle;
+    private AudioSource narration;
     private GameObject editButton;
     private GameObject inventoryBar;
     private TMP_Text phoneBody;
+    private readonly TMP_Text[] phoneTasks = new TMP_Text[3];
+    private readonly TMP_Text[] phoneChecks = new TMP_Text[3];
+    private bool inventoryRequested;
+    private LevelOverlayUI reviewOverlay;
+    private HotspotHighlight highlight;
+    private GameObject leftDoorButton, rightDoorButton;
+    private LevelHotspot queuedDoor;
     private Image publishedImage;
     private TMP_Text publishedCopy;
     private TMP_Text commentText;
+    private TMP_Text brandText;
+    private TMP_Text noteText;
     private Image sceneryChoice;
     private Image contextChoice;
 
@@ -60,26 +72,32 @@ public class LevelStage
     {
         hotspot = null;
         right = false;
-        if (Camera == null || UiBusy)
+        bool busy = UiBusy || (reviewOverlay != null && reviewOverlay.IsOpen);
+        if (leftDoorButton != null) leftDoorButton.SetActive(!busy && FindDoor(false) != null);
+        if (rightDoorButton != null) rightDoorButton.SetActive(!busy && FindDoor(true) != null);
+        if (inventoryBar != null) inventoryBar.SetActive(inventoryRequested && !busy);
+        if (Objective != null) Objective.transform.parent.gameObject.SetActive(!busy);
+        if (Feedback != null) Feedback.transform.parent.gameObject.SetActive(!busy);
+        if (Camera == null || busy)
         {
+            highlight?.Clear();
             return false;
         }
+        if (queuedDoor != null) { hotspot = queuedDoor; queuedDoor = null; return true; }
 
         if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
         {
+            highlight?.Clear();
             return false;
         }
 
-        if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1))
-        {
-            return false;
-        }
-
-        right = Input.GetMouseButtonDown(1);
         Vector3 screen = Input.mousePosition;
         screen.z = Mathf.Abs(Camera.transform.position.z);
         Vector2 world = Camera.ScreenToWorldPoint(screen);
         hotspot = Smallest(Physics2D.OverlapPointAll(world));
+        highlight?.Show(hotspot != null ? hotspot.GetComponent<Collider2D>() : null);
+        if (!Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1)) return false;
+        right = Input.GetMouseButtonDown(1);
         return hotspot != null;
     }
 
@@ -96,6 +114,7 @@ public class LevelStage
 
     public void ShowRoom(string id, string roomName)
     {
+        highlight?.Clear();
         RoomId = id;
         foreach (KeyValuePair<string, GameObject> pair in Rooms)
         {
@@ -151,9 +170,11 @@ public class LevelStage
         scaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        Objective = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -28f), new Vector2(860f, 96f), new Vector2(0f, 1f)), "目标", 28);
-        Feedback = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -136f), new Vector2(1180f, 88f), new Vector2(0f, 1f)), "", 26);
-        MakeButton(canvasGo.transform, "任务", new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(150f, 64f), new Vector2(1f, 0f), OpenPhone);
+        Objective = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -28f), new Vector2(860f, 120f), new Vector2(0f, 1f)), "目标", 28);
+        Objective.rectTransform.sizeDelta = new Vector2(790, 92);
+        Objective.enableAutoSizing = true; Objective.fontSizeMin = 20; Objective.fontSizeMax = 28;
+        Feedback = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -164f), new Vector2(1180f, 88f), new Vector2(0f, 1f)), "", 26);
+        MakeButton(canvasGo.transform, "手机", new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(150f, 64f), new Vector2(1f, 0f), OpenPhone);
         MakeButton(canvasGo.transform, "道具", new Vector2(1f, 0f), new Vector2(-190f, 24f), new Vector2(150f, 64f), new Vector2(1f, 0f), ToggleInventory);
         editButton = MakeButton(canvasGo.transform, "编辑明信片", new Vector2(1f, 0.5f), new Vector2(-150f, 0f), new Vector2(230f, 72f), new Vector2(1f, 0.5f), OpenEditor);
         editButton.SetActive(false);
@@ -190,6 +211,75 @@ public class LevelStage
 
         BuildPhone(canvasGo.transform);
         BuildSocial(canvasGo.transform);
+        highlight = canvasGo.AddComponent<HotspotHighlight>();
+        reviewOverlay = canvasGo.AddComponent<LevelOverlayUI>();
+        reviewOverlay.Build(font, () => !UiBusy);
+        leftDoorButton = MakeButton(canvasGo.transform, "‹", new Vector2(0, .5f), new Vector2(30, 0), new Vector2(84, 76), new Vector2(0, .5f), () => queuedDoor = FindDoor(false));
+        rightDoorButton = MakeButton(canvasGo.transform, "›", new Vector2(1, .5f), new Vector2(-30, 0), new Vector2(84, 76), new Vector2(1, .5f), () => queuedDoor = FindDoor(true));
+    }
+
+    private LevelHotspot FindDoor(bool right)
+    {
+        if (RoomId == null || !Rooms.TryGetValue(RoomId, out var room)) return null;
+        foreach (var hotspot in room.GetComponentsInChildren<LevelHotspot>())
+            if (hotspot.action == "door" && (hotspot.transform.localPosition.x > 0) == right) return hotspot;
+        return null;
+    }
+
+    public void Capture(string id, Action capture, Func<string> result)
+    {
+        string level = SceneManager.GetActiveScene().name.Substring(0, 3);
+        string[] ids = level == "L03" ? new[] { "portfolio", "pack", "hands" } : level == "L04" ? new[] { "cleaning", "coldpack", "supply" } : level == "L05" ? new[] { "fence", "timeline", "play" } : new[] { "cards", "notes", "stamp" };
+        int index = Array.IndexOf(ids, id);
+        Sprite[] photos = Resources.LoadAll<Sprite>(level + "/CaptureShots");
+        Array.Sort(photos, (a, b) => string.CompareOrdinal(a.name, b.name));
+        var shots = new List<Sprite>();
+        foreach (var photo in photos) if (photo.name.StartsWith("SHOT")) shots.Add(photo);
+        reviewOverlay.OpenCamera(capture, result, index >= 0 && index < shots.Count ? shots[index] : null);
+    }
+
+    public void AddMenuPictures(params string[] paths)
+    {
+        if (menuPanel == null) return;
+        // Recording menus already have a dedicated subtitle below the playback buttons.
+        if (menuStatus != null) menuStatus.gameObject.SetActive(false);
+        var rect = menuPanel.GetComponent<RectTransform>();
+        rect.sizeDelta += new Vector2(0, 300);
+        menuPanel.GetComponentInChildren<TMP_Text>().rectTransform.anchoredPosition = new Vector2(0, rect.sizeDelta.y / 2 - 150);
+        menuPanel.GetComponentInChildren<TMP_Text>().alignment = TextAlignmentOptions.Center;
+        foreach (var button in menuPanel.GetComponentsInChildren<Button>())
+        {
+            var buttonRect = button.GetComponent<RectTransform>();
+            buttonRect.anchoredPosition += new Vector2(0, buttonRect.anchorMin.y == 1 ? -50 : 24);
+        }
+        int index = 0;
+        foreach (string path in paths)
+        {
+            var go = new GameObject("RecordingWaveform", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(menuPanel.transform, false);
+            var image = go.GetComponent<Image>(); image.sprite = Load(path); image.preserveAspect = true; image.raycastTarget = false;
+            image.rectTransform.anchoredPosition = new Vector2((index - 1) * 240, -rect.sizeDelta.y / 2 + 220);
+            image.rectTransform.sizeDelta = new Vector2(220, 120);
+            var caption = Label(rect, new[] { "骆驼叫声", "围栏争执", "事后交谈" }[index], 22);
+            caption.alignment = TextAlignmentOptions.Center;
+            caption.rectTransform.anchoredPosition = new Vector2((index++ - 1) * 240, -rect.sizeDelta.y / 2 + 305);
+            caption.rectTransform.sizeDelta = new Vector2(220, 45);
+        }
+        menuSubtitle = Label(rect, "旁白演示：选择一段播放。", 20);
+        menuSubtitle.rectTransform.anchoredPosition = new Vector2(0, -72);
+        menuSubtitle.rectTransform.sizeDelta = new Vector2(740, 70);
+    }
+
+    public void PlayNarration(string resourcePath)
+    {
+        AudioClip clip = Resources.Load<AudioClip>(resourcePath);
+        if (clip == null) { Say("这段旁白还没有准备好。"); return; }
+        if (narration == null)
+        {
+            narration = Objective.canvas.gameObject.AddComponent<AudioSource>();
+            narration.playOnAwake = false; narration.spatialBlend = 0; narration.volume = .8f;
+        }
+        narration.Stop(); narration.clip = clip; narration.Play();
     }
 
     public void SetEditVisible(bool visible)
@@ -210,11 +300,27 @@ public class LevelStage
         panel.offsetMax = new Vector2(-80f, -80f);
         editorPanel = panel.gameObject;
         editorPanel.SetActive(false);
-        Label(panel, "动态明信片", 40).rectTransform.anchoredPosition = new Vector2(0f, 280f);
-        sceneryChoice = MakeButton(panel, left, new Vector2(0.5f, 0.5f), new Vector2(-300f, 40f), new Vector2(500f, 120f), new Vector2(0.5f, 0.5f), () => Choose(false)).GetComponent<Image>();
-        contextChoice = MakeButton(panel, right, new Vector2(0.5f, 0.5f), new Vector2(300f, 40f), new Vector2(500f, 120f), new Vector2(0.5f, 0.5f), () => Choose(true)).GetComponent<Image>();
-        MakeButton(panel, "发布", new Vector2(0.5f, 0f), new Vector2(-120f, 48f), new Vector2(200f, 72f), new Vector2(0.5f, 0f), () => publish());
-        MakeButton(panel, "返回", new Vector2(0.5f, 0f), new Vector2(120f, 48f), new Vector2(200f, 72f), new Vector2(0.5f, 0f), CloseEditor);
+        var editorTitle = Label(panel, "动态明信片", 40);
+        editorTitle.rectTransform.anchoredPosition = new Vector2(0f, 330f);
+        editorTitle.alignment = TextAlignmentOptions.Center;
+        string level = SceneManager.GetActiveScene().name.Substring(0, 3);
+        Sprite[] previews = Resources.LoadAll<Sprite>(level + "/CaptureShots");
+        Array.Sort(previews, (a, b) => string.CompareOrdinal(a.name, b.name));
+        int previewIndex = 0;
+        foreach (Sprite preview in previews)
+        {
+            if (!preview.name.StartsWith("TH") || previewIndex >= 3) continue;
+            GameObject go = new GameObject("ClipPreview" + previewIndex, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(panel, false);
+            Image image = go.GetComponent<Image>(); image.sprite = preview; image.preserveAspect = true; image.raycastTarget = false;
+            image.rectTransform.anchoredPosition = new Vector2((previewIndex - 1) * 510, 140);
+            image.rectTransform.sizeDelta = new Vector2(460, 259);
+            previewIndex++;
+        }
+        sceneryChoice = MakeButton(panel, left, new Vector2(0.5f, 0.5f), new Vector2(-300f, -120f), new Vector2(500f, 120f), new Vector2(0.5f, 0.5f), () => Choose(false)).GetComponent<Image>();
+        contextChoice = MakeButton(panel, right, new Vector2(0.5f, 0.5f), new Vector2(300f, -120f), new Vector2(500f, 120f), new Vector2(0.5f, 0.5f), () => Choose(true)).GetComponent<Image>();
+        MakeButton(panel, "发布", new Vector2(0.5f, 0f), new Vector2(-120f, 84f), new Vector2(200f, 72f), new Vector2(0.5f, 0f), () => publish());
+        MakeButton(panel, "返回", new Vector2(0.5f, 0f), new Vector2(120f, 84f), new Vector2(200f, 72f), new Vector2(0.5f, 0f), CloseEditor);
         Choose(false);
     }
 
@@ -225,29 +331,37 @@ public class LevelStage
             return;
         }
 
-        MakeButton(socialPanel.transform, "下一关", new Vector2(0.5f, 0f), new Vector2(140f, 36f), new Vector2(200f, 68f), new Vector2(0.5f, 0f), () => SceneManager.LoadScene(sceneName));
+        MakeButton(socialPanel.transform, "下一关", new Vector2(0.5f, 0f), new Vector2(140f, 84f), new Vector2(200f, 68f), new Vector2(0.5f, 0f), () => SceneManager.LoadScene(sceneName));
     }
 
     public void OpenMenu(string title, params (string label, Action action)[] entries)
     {
         CloseMenu();
         Transform canvas = Objective.canvas.transform;
-        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 160f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
+        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 390f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
         menuPanel = panel.gameObject;
-        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 48f);
+        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 110f);
         for (int i = 0; i < entries.Length; i++)
         {
             (string label, Action action) entry = entries[i];
             Action captured = entry.action;
-            MakeButton(panel, entry.label, new Vector2(0.5f, 1f), new Vector2(0f, -110f - i * 76f), new Vector2(720f, 64f), new Vector2(0.5f, 1f), () => captured());
+            MakeButton(panel, entry.label, new Vector2(0.5f, 1f), new Vector2(0f, -170f - i * 76f), new Vector2(720f, 64f), new Vector2(0.5f, 1f), () => captured());
         }
 
-        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
+        menuStatus = Label(panel, Feedback != null ? Feedback.text : "", 24);
+        menuStatus.name = "MenuStatus";
+        menuStatus.rectTransform.anchorMin = menuStatus.rectTransform.anchorMax = new Vector2(.5f, 0);
+        menuStatus.rectTransform.anchoredPosition = new Vector2(0, 180);
+        menuStatus.rectTransform.sizeDelta = new Vector2(740, 76);
+        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 80f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
         UiBusy = true;
     }
 
     public void CloseMenu()
     {
+        if (narration != null) narration.Stop();
+        menuStatus = null;
+        menuSubtitle = null;
         if (menuPanel != null)
         {
             UnityEngine.Object.Destroy(menuPanel);
@@ -268,6 +382,8 @@ public class LevelStage
         Selected = Selected == id ? null : id;
         Say(Selected == null ? "取消选择。" : "已选中" + shortNames[id] + "。");
         RefreshItems();
+        if (Selected != null && reviewOverlay != null)
+            reviewOverlay.ShowMessage("道具 · " + shortNames[id], "已选中这件道具。\n关闭后，点击场景中对应的位置使用。", itemSprites[id]);
     }
 
     public void Hold(string id)
@@ -309,7 +425,8 @@ public class LevelStage
     {
         if (inventoryBar != null)
         {
-            inventoryBar.SetActive(!inventoryBar.activeSelf);
+            inventoryRequested = !inventoryRequested;
+            inventoryBar.SetActive(inventoryRequested && !UiBusy);
         }
     }
 
@@ -317,12 +434,25 @@ public class LevelStage
     {
         if (phoneBody != null)
         {
-            phoneBody.text = body;
+            var intro = new List<string>();
+            int row = 0;
+            foreach (string line in body.Split('\n'))
+            {
+                if ((line.StartsWith("☐") || line.StartsWith("☑")) && row < 3)
+                {
+                    phoneTasks[row].text = line.Substring(1).Trim();
+                    phoneChecks[row++].text = line.StartsWith("☑") ? "X" : "";
+                }
+                else if (!string.IsNullOrWhiteSpace(line)) intro.Add(line);
+            }
+            phoneBody.text = string.Join("\n", intro);
         }
     }
 
     public void Say(string message)
     {
+        if (menuStatus != null) menuStatus.text = message;
+        if (menuSubtitle != null) menuSubtitle.text = message;
         if (Feedback != null)
         {
             Feedback.text = message;
@@ -348,7 +478,18 @@ public class LevelStage
 
         CloseMenu();
         publishedCopy.text = copy;
-        commentText.text = feedback;
+        var comments = new List<string>();
+        var brands = new List<string>();
+        var notes = new List<string>();
+        foreach (string line in feedback.Split('\n'))
+        {
+            if (line.StartsWith("林遥")) notes.Add(line);
+            else if (line.Contains("品牌")) brands.Add(line);
+            else if (!string.IsNullOrWhiteSpace(line)) comments.Add(line);
+        }
+        commentText.text = "评论\n\n" + string.Join("\n", comments);
+        brandText.text = "品牌反馈\n\n" + (brands.Count == 0 ? "暂无新消息" : string.Join("\n", brands));
+        noteText.text = "林遥手记\n\n" + (notes.Count == 0 ? "暂无手记" : string.Join("\n", notes));
         publishedImage.sprite = photo;
         publishedImage.enabled = photo != null;
         socialPanel.SetActive(true);
@@ -368,14 +509,27 @@ public class LevelStage
 
     private void BuildPhone(Transform canvas)
     {
-        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 640f), new Vector2(0.5f, 0.5f));
+        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 920f), new Vector2(0.5f, 0.5f));
+        panel.GetComponent<Image>().sprite = Resources.Load<Sprite>("ReviewUI/Phone");
         phonePanel = panel.gameObject;
         phonePanel.SetActive(false);
-        Label(panel, "品牌任务", 36).rectTransform.anchoredPosition = new Vector2(0f, 250f);
-        phoneBody = Label(panel, "", 28);
-        phoneBody.rectTransform.sizeDelta = new Vector2(640f, 380f);
+        var title = Label(panel, "手机", 36);
+        title.rectTransform.anchoredPosition = new Vector2(0f, 365f); title.alignment = TextAlignmentOptions.Center;
+        for (int i = 0; i < 3; i++)
+        {
+            phoneTasks[i] = Label(panel, "", 25);
+            phoneTasks[i].rectTransform.anchoredPosition = new Vector2(60, 265 - i * 180);
+            phoneTasks[i].rectTransform.sizeDelta = new Vector2(330, 110);
+            phoneChecks[i] = Label(panel, "", 34);
+            phoneChecks[i].alignment = TextAlignmentOptions.Center;
+            phoneChecks[i].rectTransform.anchoredPosition = new Vector2(-172, 265 - i * 180);
+            phoneChecks[i].rectTransform.sizeDelta = new Vector2(50, 70);
+        }
+        phoneBody = Label(panel, "", 22);
+        phoneBody.rectTransform.anchoredPosition = new Vector2(0, -240);
+        phoneBody.rectTransform.sizeDelta = new Vector2(440, 140);
         phoneBody.alignment = TextAlignmentOptions.TopLeft;
-        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(180f, 64f), new Vector2(0.5f, 0f), ClosePhone);
+        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(180f, 64f), new Vector2(0.5f, 0f), ClosePhone);
     }
 
     private void BuildSocial(Transform canvas)
@@ -387,7 +541,9 @@ public class LevelStage
         panel.offsetMax = new Vector2(-120f, -80f);
         socialPanel = panel.gameObject;
         socialPanel.SetActive(false);
-        Label(panel, "发布反馈", 40).rectTransform.anchoredPosition = new Vector2(0f, 360f);
+        var socialTitle = Label(panel, "发布反馈", 40);
+        socialTitle.rectTransform.anchoredPosition = new Vector2(0f, 330f);
+        socialTitle.alignment = TextAlignmentOptions.Center;
         GameObject photo = new GameObject("Photo");
         photo.transform.SetParent(panel, false);
         publishedImage = photo.AddComponent<Image>();
@@ -396,15 +552,24 @@ public class LevelStage
         photoRect.anchorMin = new Vector2(0f, 1f);
         photoRect.anchorMax = new Vector2(0f, 1f);
         photoRect.pivot = new Vector2(0f, 1f);
-        photoRect.anchoredPosition = new Vector2(48f, -90f);
-        photoRect.sizeDelta = new Vector2(420f, 236f);
+        photoRect.anchoredPosition = new Vector2(72f, -180f);
+        photoRect.sizeDelta = new Vector2(640f, 360f);
         publishedCopy = Label(panel, "", 30);
-        publishedCopy.rectTransform.anchoredPosition = new Vector2(220f, 250f);
+        publishedCopy.rectTransform.anchoredPosition = new Vector2(-450f, -100f);
+        publishedCopy.rectTransform.sizeDelta = new Vector2(640f, 100f);
         commentText = Label(panel, "", 26);
-        commentText.rectTransform.anchoredPosition = new Vector2(80f, -20f);
-        commentText.rectTransform.sizeDelta = new Vector2(1400f, 280f);
+        commentText.rectTransform.anchoredPosition = new Vector2(350f, 200f);
+        commentText.rectTransform.sizeDelta = new Vector2(640f, 220f);
         commentText.alignment = TextAlignmentOptions.TopLeft;
-        MakeButton(panel, "继续", new Vector2(0.5f, 0f), new Vector2(-140f, 36f), new Vector2(200f, 68f), new Vector2(0.5f, 0f), CloseSocial);
+        brandText = Label(panel, "", 26);
+        brandText.rectTransform.anchoredPosition = new Vector2(350, -80);
+        brandText.rectTransform.sizeDelta = new Vector2(640, 220);
+        brandText.alignment = TextAlignmentOptions.TopLeft;
+        noteText = Label(panel, "", 24);
+        noteText.rectTransform.anchoredPosition = new Vector2(-450, -240);
+        noteText.rectTransform.sizeDelta = new Vector2(640, 150);
+        noteText.alignment = TextAlignmentOptions.TopLeft;
+        MakeButton(panel, "继续", new Vector2(0.5f, 0f), new Vector2(-140f, 84f), new Vector2(200f, 68f), new Vector2(0.5f, 0f), CloseSocial);
     }
 
     private void OpenPhone()
@@ -442,12 +607,12 @@ public class LevelStage
         ContextCopy = context;
         if (sceneryChoice != null)
         {
-            sceneryChoice.color = context ? PaperDim : Accent;
+            sceneryChoice.sprite = Resources.Load<Sprite>(context ? "ReviewUI/Button" : "ReviewUI/Selected");
         }
 
         if (contextChoice != null)
         {
-            contextChoice.color = context ? Accent : PaperDim;
+            contextChoice.sprite = Resources.Load<Sprite>(context ? "ReviewUI/Selected" : "ReviewUI/Button");
         }
     }
 
@@ -462,7 +627,8 @@ public class LevelStage
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
         Image image = go.AddComponent<Image>();
-        image.color = Paper;
+        image.sprite = Resources.Load<Sprite>("ReviewUI/Frame");
+        image.color = Color.white;
         return rect;
     }
 
@@ -482,7 +648,7 @@ public class LevelStage
         label.fontSize = size;
         label.color = Ink;
         label.alignment = TextAlignmentOptions.MidlineLeft;
-        label.enableWordWrapping = true;
+        label.textWrappingMode = TextWrappingModes.Normal;
         label.raycastTarget = false;
         return label;
     }
@@ -498,7 +664,8 @@ public class LevelStage
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
         Image image = go.AddComponent<Image>();
-        image.color = PaperDim;
+        image.sprite = Resources.Load<Sprite>("ReviewUI/Button");
+        image.color = Color.white;
         Button button = go.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(onClick);

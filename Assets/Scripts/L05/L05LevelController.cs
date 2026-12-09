@@ -57,7 +57,7 @@ public class L05LevelController : MonoBehaviour
 
             if (!string.IsNullOrEmpty(hotspot.captureId))
             {
-                rules.TryCapture(hotspot.captureId);
+                stage.Capture(hotspot.captureId, () => rules.TryCapture(hotspot.captureId), () => rules.LastMessage);
             }
 
             return;
@@ -186,10 +186,23 @@ public class L05LevelController : MonoBehaviour
     {
         stage.OpenMenu(
             "三段录音",
-            ("骆驼叫声", () => rules.ListenCamel()),
-            ("围栏争执", () => rules.ListenQuarrel()),
-            ("事后交谈", () => rules.ListenCalm()),
-            ("播放完整版", () => rules.PlayFullVersion()));
+            ("骆驼叫声", () => Listen("camel")),
+            ("围栏争执", () => Listen("quarrel")),
+            ("事后交谈", () => Listen("calm")),
+            ("播放完整版", PlayFullRecording));
+        stage.AddMenuPictures("L05/Objects/I53_Clip_Wave_B", "L05/Objects/I53_Clip_Wave_A", "L05/Objects/I53_Clip_Wave_C");
+    }
+
+    private void Listen(string clip)
+    {
+        rules.ListenClip(clip);
+        if (!rules.TapeRepaired) return;
+        stage.PlayNarration("L05/Audio/" + (clip == "camel" ? "NarrationCamel" : clip == "quarrel" ? "NarrationQuarrel" : "NarrationCalm"));
+    }
+    private void PlayFullRecording()
+    {
+        rules.PlayFullVersion();
+        if (rules.TrueVersionRestored) stage.PlayNarration("L05/Audio/NarrationFull");
     }
 
     private void OpenAlbum()
@@ -258,7 +271,7 @@ public class L05LevelController : MonoBehaviour
     {
         if (rules.TimelineComplete)
         {
-            rules.PlayFullVersion();
+            PlayFullRecording();
             return;
         }
 

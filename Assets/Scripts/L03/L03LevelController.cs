@@ -42,7 +42,7 @@ public class L03LevelController : MonoBehaviour
         {
             if (!string.IsNullOrEmpty(hotspot.captureId))
             {
-                rules.TryCapture(hotspot.captureId);
+                stage.Capture(hotspot.captureId, () => rules.TryCapture(hotspot.captureId), () => rules.LastMessage);
             }
 
             return;
