@@ -170,8 +170,10 @@ public class LevelStage
         scaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        Objective = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -28f), new Vector2(860f, 96f), new Vector2(0f, 1f)), "目标", 28);
-        Feedback = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -136f), new Vector2(1180f, 88f), new Vector2(0f, 1f)), "", 26);
+        Objective = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -28f), new Vector2(860f, 120f), new Vector2(0f, 1f)), "目标", 28);
+        Objective.rectTransform.sizeDelta = new Vector2(790, 92);
+        Objective.enableAutoSizing = true; Objective.fontSizeMin = 20; Objective.fontSizeMax = 28;
+        Feedback = Label(Panel(canvasGo.transform, new Vector2(0f, 1f), new Vector2(36f, -164f), new Vector2(1180f, 88f), new Vector2(0f, 1f)), "", 26);
         MakeButton(canvasGo.transform, "手机", new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(150f, 64f), new Vector2(1f, 0f), OpenPhone);
         MakeButton(canvasGo.transform, "道具", new Vector2(1f, 0f), new Vector2(-190f, 24f), new Vector2(150f, 64f), new Vector2(1f, 0f), ToggleInventory);
         editButton = MakeButton(canvasGo.transform, "编辑明信片", new Vector2(1f, 0.5f), new Vector2(-150f, 0f), new Vector2(230f, 72f), new Vector2(1f, 0.5f), OpenEditor);
@@ -243,7 +245,7 @@ public class LevelStage
         if (menuStatus != null) menuStatus.gameObject.SetActive(false);
         var rect = menuPanel.GetComponent<RectTransform>();
         rect.sizeDelta += new Vector2(0, 300);
-        menuPanel.GetComponentInChildren<TMP_Text>().rectTransform.anchoredPosition = new Vector2(0, rect.sizeDelta.y / 2 - 100);
+        menuPanel.GetComponentInChildren<TMP_Text>().rectTransform.anchoredPosition = new Vector2(0, rect.sizeDelta.y / 2 - 150);
         menuPanel.GetComponentInChildren<TMP_Text>().alignment = TextAlignmentOptions.Center;
         foreach (var button in menuPanel.GetComponentsInChildren<Button>())
         {
@@ -256,11 +258,11 @@ public class LevelStage
             var go = new GameObject("RecordingWaveform", typeof(RectTransform), typeof(Image));
             go.transform.SetParent(menuPanel.transform, false);
             var image = go.GetComponent<Image>(); image.sprite = Load(path); image.preserveAspect = true; image.raycastTarget = false;
-            image.rectTransform.anchoredPosition = new Vector2((index - 1) * 240, -rect.sizeDelta.y / 2 + 180);
+            image.rectTransform.anchoredPosition = new Vector2((index - 1) * 240, -rect.sizeDelta.y / 2 + 220);
             image.rectTransform.sizeDelta = new Vector2(220, 120);
             var caption = Label(rect, new[] { "骆驼叫声", "围栏争执", "事后交谈" }[index], 22);
             caption.alignment = TextAlignmentOptions.Center;
-            caption.rectTransform.anchoredPosition = new Vector2((index++ - 1) * 240, -rect.sizeDelta.y / 2 + 265);
+            caption.rectTransform.anchoredPosition = new Vector2((index++ - 1) * 240, -rect.sizeDelta.y / 2 + 305);
             caption.rectTransform.sizeDelta = new Vector2(220, 45);
         }
         menuSubtitle = Label(rect, "旁白演示：选择一段播放。", 20);
@@ -336,22 +338,22 @@ public class LevelStage
     {
         CloseMenu();
         Transform canvas = Objective.canvas.transform;
-        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 270f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
+        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 390f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
         menuPanel = panel.gameObject;
-        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 60f);
+        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 110f);
         for (int i = 0; i < entries.Length; i++)
         {
             (string label, Action action) entry = entries[i];
             Action captured = entry.action;
-            MakeButton(panel, entry.label, new Vector2(0.5f, 1f), new Vector2(0f, -110f - i * 76f), new Vector2(720f, 64f), new Vector2(0.5f, 1f), () => captured());
+            MakeButton(panel, entry.label, new Vector2(0.5f, 1f), new Vector2(0f, -170f - i * 76f), new Vector2(720f, 64f), new Vector2(0.5f, 1f), () => captured());
         }
 
         menuStatus = Label(panel, Feedback != null ? Feedback.text : "", 24);
         menuStatus.name = "MenuStatus";
         menuStatus.rectTransform.anchorMin = menuStatus.rectTransform.anchorMax = new Vector2(.5f, 0);
-        menuStatus.rectTransform.anchoredPosition = new Vector2(0, 132);
+        menuStatus.rectTransform.anchoredPosition = new Vector2(0, 180);
         menuStatus.rectTransform.sizeDelta = new Vector2(740, 76);
-        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 32f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
+        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 80f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
         UiBusy = true;
     }
 
