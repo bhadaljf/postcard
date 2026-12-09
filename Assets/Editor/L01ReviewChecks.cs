@@ -204,7 +204,55 @@ public static class L01ReviewChecks
         }
         RoomManager.Instance.ShowRoom("S01");
         Require(required.Count == 0, "Drink, baked table and repair kit all checked");
+        CheckArtworkChangesDuringHover();
         Debug.Log("PASS: " + tested + " enabled L01 targets highlight, restore artwork, preserve colliders, and clear behind modal UI.");
+    }
+
+    private static void CheckArtworkChangesDuringHover()
+    {
+        var room = new GameObject("ChangingArtworkCheck");
+        var firstTexture = new Texture2D(2, 2);
+        var nextTexture = new Texture2D(2, 2);
+        var first = Sprite.Create(firstTexture, new Rect(0, 0, 2, 2), Vector2.one * .5f);
+        var next = Sprite.Create(nextTexture, new Rect(0, 0, 2, 2), Vector2.one * .5f);
+        try
+        {
+            var renderer = room.AddComponent<SpriteRenderer>();
+            var target = new GameObject("Target"); target.transform.SetParent(room.transform);
+            var collider = target.AddComponent<BoxCollider2D>();
+            var highlight = room.AddComponent<HotspotHighlight>();
+            Material original = renderer.sharedMaterial;
+            foreach (bool wholeSprite in new[] { true, false })
+            {
+                renderer.sprite = first;
+                var properties = new MaterialPropertyBlock();
+                properties.SetTexture("_MainTex", firstTexture);
+                properties.SetFloat("_ArtworkRevision", 1);
+                renderer.SetPropertyBlock(properties);
+                Physics2D.SyncTransforms();
+                highlight.Show(collider, wholeSprite ? renderer : null);
+                Require(highlight.IsShowing, "Changing artwork is highlighted");
+                Require(renderer.sharedMaterial.GetFloat("_WholeSprite") == (wholeSprite ? 1 : 0), "Highlight mode reaches the shader");
+                renderer.sprite = next;
+                // A puzzle or SpriteRenderer can refresh per-renderer data before hover ends.
+                renderer.GetPropertyBlock(properties);
+                properties.SetTexture("_MainTex", nextTexture);
+                properties.SetFloat("_ArtworkRevision", 2);
+                renderer.SetPropertyBlock(properties);
+                highlight.Clear();
+                renderer.GetPropertyBlock(properties);
+                Require(renderer.sprite == next && renderer.sharedMaterial == original, "Hover keeps the new sprite and restores its material");
+                Require(properties.GetTexture("_MainTex") == nextTexture && properties.GetFloat("_ArtworkRevision") == 2,
+                    "Hover does not roll back updated texture or renderer data");
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(room);
+            UnityEngine.Object.DestroyImmediate(first); UnityEngine.Object.DestroyImmediate(next);
+            UnityEngine.Object.DestroyImmediate(firstTexture); UnityEngine.Object.DestroyImmediate(nextTexture);
+        }
+        Debug.Log("PASS: sprite and renderer data changes survive both whole-sprite and regional hover.");
     }
 
     private static void CheckSharedStages(TMP_FontAsset font)

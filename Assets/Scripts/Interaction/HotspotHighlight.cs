@@ -8,7 +8,6 @@ public sealed class HotspotHighlight : MonoBehaviour
     {
         public SpriteRenderer renderer;
         public Material material;
-        public MaterialPropertyBlock properties;
     }
     private readonly List<Original> originals = new List<Original>();
     private Collider2D current;
@@ -43,13 +42,13 @@ public sealed class HotspotHighlight : MonoBehaviour
 
     private void Apply(SpriteRenderer renderer, bool wholeSprite)
     {
-        var saved = new MaterialPropertyBlock(); renderer.GetPropertyBlock(saved);
-        originals.Add(new Original { renderer = renderer, material = renderer.sharedMaterial, properties = saved });
-        var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties);
+        originals.Add(new Original { renderer = renderer, material = renderer.sharedMaterial });
         Bounds bounds = current.bounds;
-        properties.SetVector("_GlowBounds", new Vector4(bounds.center.x, bounds.center.y, bounds.extents.x, bounds.extents.y));
-        properties.SetFloat("_WholeSprite", wholeSprite ? 1 : 0);
-        renderer.sharedMaterial = glow; renderer.SetPropertyBlock(properties);
+        // All renderers for one target share the same region and highlight mode.
+        // Leave per-renderer data alone: SpriteRenderer can update its texture while hovered.
+        glow.SetVector("_GlowBounds", new Vector4(bounds.center.x, bounds.center.y, bounds.extents.x, bounds.extents.y));
+        glow.SetFloat("_WholeSprite", wholeSprite ? 1 : 0);
+        renderer.sharedMaterial = glow;
     }
 
     public void Clear()
@@ -58,7 +57,6 @@ public sealed class HotspotHighlight : MonoBehaviour
         {
             if (original.renderer == null) continue;
             if (original.renderer.sharedMaterial == glow) original.renderer.sharedMaterial = original.material;
-            original.renderer.SetPropertyBlock(original.properties);
         }
         originals.Clear(); current = null; currentVisual = null;
     }
