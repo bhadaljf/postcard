@@ -35,6 +35,7 @@ public class LevelStage
     private GameObject editorPanel;
     private GameObject socialPanel;
     private GameObject menuPanel;
+    private TMP_Text menuStatus;
     private TMP_Text menuSubtitle;
     private AudioSource narration;
     private GameObject editButton;
@@ -238,6 +239,8 @@ public class LevelStage
     public void AddMenuPictures(params string[] paths)
     {
         if (menuPanel == null) return;
+        // Recording menus already have a dedicated subtitle below the playback buttons.
+        if (menuStatus != null) menuStatus.gameObject.SetActive(false);
         var rect = menuPanel.GetComponent<RectTransform>();
         rect.sizeDelta += new Vector2(0, 300);
         menuPanel.GetComponentInChildren<TMP_Text>().rectTransform.anchoredPosition = new Vector2(0, rect.sizeDelta.y / 2 - 100);
@@ -333,9 +336,9 @@ public class LevelStage
     {
         CloseMenu();
         Transform canvas = Objective.canvas.transform;
-        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 160f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
+        RectTransform panel = Panel(canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 270f + entries.Length * 78f), new Vector2(0.5f, 0.5f));
         menuPanel = panel.gameObject;
-        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 48f);
+        Label(panel, title, 30).rectTransform.anchoredPosition = new Vector2(0f, panel.sizeDelta.y * 0.5f - 60f);
         for (int i = 0; i < entries.Length; i++)
         {
             (string label, Action action) entry = entries[i];
@@ -343,13 +346,19 @@ public class LevelStage
             MakeButton(panel, entry.label, new Vector2(0.5f, 1f), new Vector2(0f, -110f - i * 76f), new Vector2(720f, 64f), new Vector2(0.5f, 1f), () => captured());
         }
 
-        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
+        menuStatus = Label(panel, Feedback != null ? Feedback.text : "", 24);
+        menuStatus.name = "MenuStatus";
+        menuStatus.rectTransform.anchorMin = menuStatus.rectTransform.anchorMax = new Vector2(.5f, 0);
+        menuStatus.rectTransform.anchoredPosition = new Vector2(0, 132);
+        menuStatus.rectTransform.sizeDelta = new Vector2(740, 76);
+        MakeButton(panel, "关闭", new Vector2(0.5f, 0f), new Vector2(0f, 32f), new Vector2(180f, 56f), new Vector2(0.5f, 0f), CloseMenu);
         UiBusy = true;
     }
 
     public void CloseMenu()
     {
         if (narration != null) narration.Stop();
+        menuStatus = null;
         menuSubtitle = null;
         if (menuPanel != null)
         {
@@ -440,6 +449,7 @@ public class LevelStage
 
     public void Say(string message)
     {
+        if (menuStatus != null) menuStatus.text = message;
         if (menuSubtitle != null) menuSubtitle.text = message;
         if (Feedback != null)
         {

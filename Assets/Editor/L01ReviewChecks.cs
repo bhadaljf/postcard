@@ -239,6 +239,14 @@ public static class L01ReviewChecks
             Require(overlay != null, "Shared camera and pause controls");
             overlay.Pause(); Require(Time.timeScale == 0 && AudioListener.pause && overlay.IsOpen, "Shared pause");
             overlay.Close(); Require(Time.timeScale == 1 && !AudioListener.pause && !overlay.IsOpen, "Shared resume");
+            stage.OpenMenu("操作反馈检查", ("执行", () => stage.Say("已完成当前操作")));
+            stage.TakeClick(out _, out _);
+            Require(!stage.Feedback.transform.parent.gameObject.activeSelf, "Menu hides background feedback");
+            foreach (var button in stage.Objective.canvas.GetComponentsInChildren<Button>())
+                if (button.name == "执行") { button.onClick.Invoke(); break; }
+            var menuStatus = (TMP_Text)typeof(LevelStage).GetField("menuStatus", privateFields).GetValue(stage);
+            Require(menuStatus.gameObject.activeInHierarchy && menuStatus.text == "已完成当前操作", "Menu shows action feedback while HUD is hidden");
+            stage.CloseMenu();
             bool captured = false;
             overlay.OpenCamera(() => captured = true, () => "已保存：测试素材", null);
             Require(!captured && overlay.IsOpen, "Capture waits for shutter");
